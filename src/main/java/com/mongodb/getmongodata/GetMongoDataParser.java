@@ -109,13 +109,15 @@ public class GetMongoDataParser {
     List<Pattern> nsExcludePatterns = new ArrayList<>();
     private boolean skipSamples;
     private String statsFieldPrefix;
+    private boolean shardStats;
 
-    public GetMongoDataParser(File[] f, String output, String connectionUri, 
-    		String[] nsExcludeFilters, boolean skipSamples, String prefix) throws FileNotFoundException {
+    public GetMongoDataParser(File[] f, String output, String connectionUri,
+    		String[] nsExcludeFilters, boolean skipSamples, String prefix, boolean shardStats) throws FileNotFoundException {
         ApplicationContext applicationContext = new ClassPathXmlApplicationContext("/spring.xml");
         this.files = f;
         this.skipSamples = skipSamples;
         this.statsFieldPrefix = prefix;
+        this.shardStats = shardStats;
         if (output != null) {
             outputFile = new File(output);
         }
@@ -419,53 +421,66 @@ public class GetMongoDataParser {
         if (testGoodStats == null) {
             return null;
         }
-        
-        
-        collStats.setAvgObjSize((Double) jsonObject.get("avjObjSize"));
-        collStats.setSize(((Long) jsonObject.get("size")).doubleValue());
-        Long storageSize = (Long) jsonObject.get("storageSize");
-        collStats.setStorageSize(storageSize.doubleValue());
-        
-        Long nindexes = (Long) jsonObject.get("nindexes");
-        collStats.setNindexes(nindexes.doubleValue());
-        Long collCount = (Long) jsonObject.get("count");
-        collStats.setCount(collCount.doubleValue());
-        
+
+
+        collStats.setAvgObjSize(getDoubleValue(jsonObject, "avjObjSize"));
+        collStats.setSize(getDoubleValue(jsonObject, "size"));
+        collStats.setStorageSize(getDoubleValue(jsonObject, "storageSize"));
+
+        collStats.setNindexes(getDoubleValue(jsonObject, "nindexes"));
+        collStats.setCount(getDoubleValue(jsonObject, "count"));
+
         Boolean sharded = (Boolean) jsonObject.get("sharded");
         if (sharded != null) {
         	collStats.setSharded(sharded);
         }
-        
+
 
         Number collAvgObjSize = (Number) jsonObject.get("avgObjSize");
         if (collAvgObjSize != null) {
             collStats.setAvgObjSize(collAvgObjSize.doubleValue());
         }
 
-        Long indexSize = (Long) jsonObject.get("totalIndexSize");
-        if (indexSize != null) {
-            collStats.setTotalIndexSize(indexSize.doubleValue());
-        }
+        collStats.setTotalIndexSize(getDoubleValue(jsonObject, "totalIndexSize"));
 
-        Map<String, Long> indexSizes = (Map<String, Long>) jsonObject.get("indexSizes");
-        collStats.setIndexSizes(indexSizes);
+        Map<String, ?> indexSizesRaw = (Map<String, ?>) jsonObject.get("indexSizes");
+        if (indexSizesRaw != null) {
+            Map<String, Long> indexSizes = new java.util.HashMap<>();
+            for (Map.Entry<String, ?> entry : indexSizesRaw.entrySet()) {
+                Object val = entry.getValue();
+                if (val instanceof Number) {
+                    indexSizes.put(entry.getKey(), ((Number) val).longValue());
+                }
+            }
+            collStats.setIndexSizes(indexSizes);
+        }
         
         Map<String,Map> wiredTiger = (Map<String,Map>)jsonObject.get("wiredTiger");
         if (wiredTiger != null ) { // TODO fix for not sharded && !topLevel
-        	
+
         	Map bm = wiredTiger.get("block-manager");
-        	Long reuse = (Long)bm.get("file bytes available for reuse");
-        	
+        	if (bm != null) {
+        	    Number reuse = (Number)bm.get("file bytes available for reuse");
+        	    if (reuse != null) {
+        	        collStats.setFileMbAvailable(reuse.doubleValue());
+        	    }
+        	}
+
         	Map<String,Object> cache = (Map<String,Object>)wiredTiger.get("cache");
-        	Long inCache = (Long) cache.get("bytes currently in the cache");
-        	
-        	collStats.setFileMbAvailable(reuse.doubleValue());
-        	
-        	collStats.setBytesInCache(inCache.doubleValue());
-        	Long read = (Long) cache.get("bytes read into cache");
-        	collStats.setBytesReadIntoCache(read.doubleValue());
-        	Long written = (Long) cache.get("bytes written from cache");
-        	collStats.setBytesWrittenFromCache(written.doubleValue());
+        	if (cache != null) {
+        	    Number inCache = (Number) cache.get("bytes currently in the cache");
+        	    if (inCache != null) {
+        	        collStats.setBytesInCache(inCache.doubleValue());
+        	    }
+        	    Number read = (Number) cache.get("bytes read into cache");
+        	    if (read != null) {
+        	        collStats.setBytesReadIntoCache(read.doubleValue());
+        	    }
+        	    Number written = (Number) cache.get("bytes written from cache");
+        	    if (written != null) {
+        	        collStats.setBytesWrittenFromCache(written.doubleValue());
+        	    }
+        	}
         	 
         }
         
@@ -473,7 +488,7 @@ public class GetMongoDataParser {
         
         
         	Map<String,Map<String, Map>> indexDetails = (Map<String,Map<String, Map>>)jsonObject.get("indexDetails");
-        	
+
         	if (indexDetails != null) {
         		for (Map.Entry<String, Map<String, Map>> entry : indexDetails.entrySet()) {
             		String ixName = entry.getKey();
@@ -485,8 +500,13 @@ public class GetMongoDataParser {
                         coll.addIndex(ix);
                 	}
             		Map detailsEntries = details.get("cache");
-            		ix.incrementBytesInCache((Long)detailsEntries.get("bytes currently in the cache"));
-            		
+            		if (detailsEntries != null) {
+            		    Number bytesInCache = (Number) detailsEntries.get("bytes currently in the cache");
+            		    if (bytesInCache != null) {
+            		        ix.incrementBytesInCache(bytesInCache.longValue());
+            		    }
+            		}
+
             	}
         	}
         	
@@ -635,20 +655,32 @@ public class GetMongoDataParser {
     	if (coll == null) {
     		return;
     	}
-    	
+
         Object obj = parseJson();
         if (obj == null) {
             return;
         }
-        Map jsonObject = (Map) obj;
-        
-        Map cursor = (Map)jsonObject.get("cursor");
-        
+
         List statsList = null;
-        
-        if (cursor != null) {
-            statsList = (List)cursor.get("firstBatch");
+
+        // Handle both formats:
+        // 1. Full command response: {cursor: {firstBatch: [...]}, ok: 1}
+        // 2. Direct array: [...]
+        if (obj instanceof Map) {
+            Map jsonObject = (Map) obj;
+            Map cursor = (Map) jsonObject.get("cursor");
+            if (cursor != null) {
+                statsList = (List) cursor.get("firstBatch");
+            } else {
+                return;
+            }
+        } else if (obj instanceof List) {
+            statsList = (List) obj;
         } else {
+            return;
+        }
+
+        if (statsList == null) {
             return;
         }
         
@@ -667,14 +699,16 @@ public class GetMongoDataParser {
             }
             
             List ixStatsList = (List)statsJson.get("stats");
-            Long totalAccesses = 0L;
-            
+            long totalAccesses = 0L;
+
             Iterator<Map> ixStatsListIterator = ixStatsList.iterator();
             while (ixStatsListIterator.hasNext()) {
                 Map ixStatsJson = ixStatsListIterator.next();
-                
-                Long accesses = (Long)ixStatsJson.get("accesses");
-                totalAccesses += accesses;
+
+                Number accesses = (Number)ixStatsJson.get("accesses");
+                if (accesses != null) {
+                    totalAccesses += accesses.longValue();
+                }
                 String statsDate = (String)ixStatsJson.get("since");
                 Date date = indexStatsFormatter.parse(statsDate);
                 ix.addAccessDate(outputFormatter.format(date));
@@ -903,7 +937,12 @@ public class GetMongoDataParser {
             logger.debug("------ parse " + file);
             parseSingle(file);
         }
+
+        // Detect redundant indexes before generating report
+        detectRedundantIndexes();
+
         printer.addToModel("clusters", clusters);
+        printer.addToModel("shardStats", this.shardStats);
         printer.print(outputFile);
         printer.clearModel();
     }
@@ -912,8 +951,8 @@ public class GetMongoDataParser {
         logger.debug("parseNoCombine()");
         for (File file : files) {
             this.currentFile = file;
-            
-            
+
+
             File output = null;
             if (outputFile != null) {
                 output = outputFile;
@@ -922,17 +961,23 @@ public class GetMongoDataParser {
                 String baseName = FilenameUtils.getBaseName(file.getName());
                 if (baseName != null && baseName.length() > 0) {
                     outputDir = file.getParentFile();
-                    output = new File(outputDir, baseName + ".html");
+                    String outputName = this.shardStats ? baseName + "-shardStats.html" : baseName + ".html";
+                    output = new File(outputDir, outputName);
                 } else {
                     outputDir = new File("/tmp/");
-                    output = new File(outputDir, "getmongodata.html");
+                    String defaultName = this.shardStats ? "shardStats.html" : "getmongodata.html";
+                    output = new File(outputDir, defaultName);
                 }
             }
             parseSingle(file);
-            
+
+            // Detect redundant indexes before generating report
+            detectRedundantIndexes();
+
             printer.addToModel("clusters", clusters);
             printer.addToModel("databases", currentCluster);
-            
+            printer.addToModel("shardStats", this.shardStats);
+
             printer.print(output);
             printer.clearModel();
         }
@@ -1097,47 +1142,81 @@ public class GetMongoDataParser {
 
         return prefixes;
     }
+
+    /**
+     * Detect and mark redundant indexes across all collections in the current cluster.
+     * A redundant index is one whose key fields are a prefix of another index.
+     * For example, if indexes (a), (a,b), and (a,b,c) exist, then (a) and (a,b) are redundant.
+     */
+    private void detectRedundantIndexes() {
+    	java.util.Collection<Database> dbs = currentCluster.getDatabases();
+    	for (Database db : dbs) {
+    		for (Collection coll : db.getCollections()) {
+
+    			Map<String, Index> indexesMap = coll.getIndexes();
+    			java.util.Collection<Index> indexes = indexesMap.values();
+
+    			if (indexes.size() > 1) {
+
+    				List<String> keys = new ArrayList<>(indexes.size());
+
+    				for (Index i : indexes) {
+    					// Include all indexes for redundancy detection, not just multi-field ones
+    					// A single-field index (a) is redundant if there's also (a,b) or (a,b,c)
+    					keys.add(i.getName());
+        			}
+
+
+					List<String> prefixes = findPrefixes(keys);
+					if (prefixes.size() > 0) {
+						for (String prefixed : prefixes) {
+							Index redundantIx = indexesMap.get(prefixed);
+							if (redundantIx != null) {
+								// Find the index that makes this one redundant (shortest one that has this as prefix)
+								String duplicator = null;
+								int shortestLength = Integer.MAX_VALUE;
+								for (String key : keys) {
+									if (!key.equals(prefixed) && key.startsWith(prefixed)) {
+										if (key.length() < shortestLength) {
+											duplicator = key;
+											shortestLength = key.length();
+										}
+									}
+								}
+								redundantIx.setRedundant(true);
+								redundantIx.setDuplicatedBy(duplicator);
+								logger.debug("redundant index: {}, size: {}, duplicated by: {}",
+									new Object[]{redundantIx.toString(), String.valueOf(redundantIx.size), duplicator});
+							} else {
+								logger.warn("did not find prefixed index in index set: [{}]", prefixed);
+							}
+						}
+					}
+    			}
+    		}
+    	}
+    }
     
     private void saveReportToDb() {
     	///String reportDateStr = ymdFormat.format(reportDate);
     	MongoCollection<Document> statsCollection = this.reportDb.getCollection("collStats");
     	MongoCollection<Document> shardStatsCollection = this.reportDb.getCollection("shardStats");
     	MongoCollection<Document> indexStatsCollection = this.reportDb.getCollection("indexStats");
+
+    	// Detect redundant indexes before saving to database
+    	detectRedundantIndexes();
+
     	java.util.Collection<Database> dbs = currentCluster.getDatabases();
     	for (Database db : dbs) {
     		for (Collection coll : db.getCollections()) {
-    			
+
     			Map<String, Index> indexesMap = coll.getIndexes();
     			java.util.Collection<Index> indexes = indexesMap.values();
-    			
+
     			if (indexes.size() > 1) {
-    				
-    				List<String> keys = new ArrayList<>(indexes.size());
-    				
-    				for (Index i : indexes) {
-    					if (i.getKey().size() > 1) {
-    						keys.add(i.getName());
-    					}
-        			}
-    				
-    				
-					List<String> prefixes = findPrefixes(keys);
-					if (prefixes.size() > 0) { 
-						for (String prefixed : prefixes) {
-							Index redundantIx = indexesMap.get(prefixed);
-							if (redundantIx != null) {
-								logger.debug("redundant index: {}, size: {}", redundantIx.toString(), String.valueOf(redundantIx.size));
-								redundantIx.setRedundant(true);
-							} else {
-								logger.warn("did not find prefixed index in index set: [{}]", prefixed);
-							}
-						}
-					}
-    				
     				for (Index i : indexes) {
     					saveIndexStats(indexStatsCollection, i);
         			}
-    				
     			}
     			
     			
@@ -1174,6 +1253,34 @@ public class GetMongoDataParser {
         if (reportDb != null) {
         	saveReportToDb();
         }
+    }
+
+    /**
+     * Safely get a double value from a Map, handling both Long and Double types.
+     */
+    private double getDoubleValue(Map<String, Object> map, String key) {
+        Object value = map.get(key);
+        if (value == null) {
+            return 0.0;
+        }
+        if (value instanceof Number) {
+            return ((Number) value).doubleValue();
+        }
+        return 0.0;
+    }
+
+    /**
+     * Safely get a long value from a Map, handling both Long and Double types.
+     */
+    private long getLongValue(Map<String, Object> map, String key) {
+        Object value = map.get(key);
+        if (value == null) {
+            return 0L;
+        }
+        if (value instanceof Number) {
+            return ((Number) value).longValue();
+        }
+        return 0L;
     }
 
 }

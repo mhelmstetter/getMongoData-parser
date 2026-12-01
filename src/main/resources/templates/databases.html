@@ -98,6 +98,8 @@ code,pre{font-family:Monaco,Consolas,"Lucida Console",monospace;
     </ul>
     #end
 
+    <a href="#redundant-indexes">Redundant Indexes</a>
+
 </div>
 <div class="container">
 
@@ -263,10 +265,69 @@ code,pre{font-family:Monaco,Consolas,"Lucida Console",monospace;
       </tbody>
 	</table>
 	
-    
+
     #end
 	#end
-	
+
+	<!-- Redundant Indexes Section -->
+	<h3><a name="redundant-indexes">Redundant Indexes</a></h3>
+	<p>Redundant indexes are those that share the same prefix pattern with another index. For example, if you have indexes on (a), (a, b), and (a, b, c), then indexes (a) and (a, b) are redundant because they are prefixes of (a, b, c).</p>
+
+	#set($hasRedundantIndexes = false)
+	#foreach( $db in $databases.getDatabases() )
+	#foreach( $coll in $db.getCollections() )
+	#foreach( $ix in $coll.getIndexes() )
+	#if($ix.isRedundant())
+	#set($hasRedundantIndexes = true)
+	#end
+	#end
+	#end
+	#end
+
+	#if($hasRedundantIndexes)
+	<table id="redundant-indexes" class="table table-striped table-bordered" style="width:100%">
+	<thead>
+		<tr>
+			<th>Database</th>
+			<th>Collection</th>
+			<th>Index</th>
+			<th>Duplicated By</th>
+			<th>Index Size (MB)</th>
+			<th>Accesses</th>
+			<th>Since</th>
+		</tr>
+	</thead>
+	<tbody>
+	#foreach( $db in $databases.getDatabases() )
+	#foreach( $coll in $db.getCollections() )
+	#foreach( $ix in $coll.getIndexes() )
+	#if($ix.isRedundant())
+	<tr>
+		<td>${db.getName()}</td>
+		<td><a href="#${db.getName()}_${coll.getName()}">${coll.getName()}</a></td>
+		<td><b>${ix.name}</b></td>
+		<td><b>${ix.duplicatedBy}</b></td>
+		<td class="right">$String.format("%,.0f", ${ix.size})</td>
+		<td class="right">$String.format("%,d", ${ix.accessOps})</td>
+		<td class="nowrap1">
+		#foreach( $access in $ix.accessDates )
+			$access
+			#if($velocityHasNext)
+			<br/>
+			#end
+		#end
+		</td>
+	</tr>
+	#end
+	#end
+	#end
+	#end
+	</tbody>
+	</table>
+	#else
+	<p><b>No redundant indexes found in this cluster.</b></p>
+	#end
+
 </div>
 </body>
 </html>

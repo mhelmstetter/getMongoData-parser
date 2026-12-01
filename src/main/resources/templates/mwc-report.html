@@ -1,0 +1,417 @@
+#set($String = "abc")
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>${reportName} - mongoWellnessChecker Report</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            background-color: #f8f9fa;
+        }
+        .container { max-width: 98%; margin: 0 auto; padding: 20px; }
+        h1 { color: #001E2B; text-align: center; margin-bottom: 10px; }
+        h2 {
+            color: #001E2B;
+            margin-top: 40px;
+            margin-bottom: 20px;
+            border-bottom: 2px solid #00684A;
+            padding-bottom: 5px;
+            scroll-margin-top: 70px;
+        }
+        h3 {
+            color: #001E2B;
+            margin-top: 20px;
+            margin-bottom: 10px;
+        }
+        .nav-header {
+            background-color: #001E2B;
+            color: white;
+            padding: 15px;
+            margin-bottom: 30px;
+            border-radius: 8px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        .nav-content { max-width: 98%; margin: 0 auto; padding: 0 20px; }
+        .nav-title { margin: 0 0 10px 0; font-size: 1.2em; font-weight: bold; }
+        .nav-links { display: flex; flex-wrap: wrap; gap: 10px; }
+        .nav-link {
+            color: #ffffff;
+            text-decoration: none;
+            padding: 8px 12px;
+            border-radius: 4px;
+            background-color: #00684A;
+            transition: background-color 0.2s;
+            font-size: 0.9em;
+        }
+        .nav-link:hover { background-color: #006CFA; color: white; }
+        .summary {
+            background-color: #f0f7f4;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            border-left: 4px solid #00684A;
+        }
+        .summary h3 { margin-top: 0; color: #00684A; }
+        .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+        .summary-item { background-color: white; padding: 10px; border-radius: 4px; border-left: 4px solid #00684A; }
+        .summary-label { font-weight: bold; color: #21313C; font-size: 0.85em; }
+        .summary-value { font-size: 1.2em; color: #00684A; font-weight: bold; }
+        .node-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        .node-card {
+            background-color: white;
+            border-radius: 8px;
+            border: 1px solid #b8c4c2;
+            overflow: hidden;
+        }
+        .node-card-header {
+            background-color: #00684A;
+            color: white;
+            padding: 10px 15px;
+            font-weight: bold;
+            font-size: 1.1em;
+        }
+        .node-card-body { padding: 15px; }
+        .info-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid #f0f0f0; font-size: 0.9em; }
+        .info-label { color: #5d6c74; font-weight: bold; }
+        .info-value { color: #21313C; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+        th, td { border: 1px solid #b8c4c2; padding: 7px 10px; text-align: left; }
+        thead { background-color: #00684A; color: white; }
+        thead th {
+            position: sticky;
+            top: 70px;
+            background-color: #00684A;
+            z-index: 10;
+            cursor: pointer;
+            user-select: none;
+            font-weight: bold;
+        }
+        th:hover { background-color: #001E2B; }
+        th.sortable::after { content: '⇅'; font-size: 11px; opacity: 0.5; margin-left: 4px; }
+        th.sort-asc::after { content: '▲'; opacity: 1; margin-left: 4px; }
+        th.sort-desc::after { content: '▼'; opacity: 1; margin-left: 4px; }
+        tbody tr:nth-child(even) { background-color: #f8f9fa; }
+        tbody tr:hover { background-color: #E9FF99; }
+        .number { text-align: right; font-variant-numeric: tabular-nums; }
+        .mismatch { background-color: #fff3cd !important; }
+        .mismatch td { color: #856404; }
+        .controls { margin-bottom: 10px; display: flex; gap: 10px; align-items: center; }
+        .filter-input {
+            padding: 6px 10px;
+            border: 1px solid #b8c4c2;
+            border-radius: 4px;
+            width: 250px;
+        }
+        .clear-btn {
+            padding: 6px 12px;
+            background-color: #5d6c74;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .clear-btn:hover { background-color: #21313C; }
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 0.8em;
+            font-weight: bold;
+        }
+        .badge-electable { background-color: #00684A; color: white; }
+        .badge-primary { background-color: #006CFA; color: white; }
+        .badge-analytics { background-color: #5d6c74; color: white; }
+        .badge-mismatch { background-color: #dc3545; color: white; }
+        .zero-access { background-color: #fff3cd; }
+        .zero-access:hover { background-color: #E9FF99; }
+    </style>
+</head>
+<body>
+
+<div class="nav-header">
+    <div class="nav-content">
+        <div class="nav-title">mongoWellnessChecker &mdash; ${reportName}</div>
+        <div class="nav-links">
+            <a href="#node-overview" class="nav-link">Node Overview</a>
+            <a href="#shards" class="nav-link">Shards</a>
+            <a href="#database-stats" class="nav-link">Database Stats</a>
+            <a href="#collection-stats" class="nav-link">Collection Stats</a>
+            <a href="#index-stats" class="nav-link">Index Stats</a>
+            #if($hasComparison)
+            <a href="#comparison" class="nav-link">ELECTABLE vs PRIMARY</a>
+            #end
+        </div>
+    </div>
+</div>
+
+<div class="container">
+
+    <h2 id="node-overview">Node Overview</h2>
+    <div class="node-grid">
+    #foreach($nodeType in $nodeTypes)
+    #set($sec = $sections.get($nodeType))
+    #set($srv = $sec.get("serverInfo"))
+    #set($host = $sec.get("hostInfo"))
+    #if($srv)
+    <div class="node-card">
+        <div class="node-card-header">
+            #if($nodeType == "ELECTABLE")<span class="badge badge-electable">ELECTABLE</span>#elseif($nodeType == "PRIMARY")<span class="badge badge-primary">PRIMARY</span>#else<span class="badge badge-analytics">$nodeType</span>#end
+        </div>
+        <div class="node-card-body">
+            <div class="info-row"><span class="info-label">Version</span><span class="info-value">$srv.get("version")</span></div>
+            <div class="info-row"><span class="info-label">Process</span><span class="info-value">$srv.get("process")</span></div>
+            <div class="info-row"><span class="info-label">Uptime</span><span class="info-value">$String.format("%,.0f", $srv.get("uptime"))s</span></div>
+            <div class="info-row"><span class="info-label">Connections (cur / avail)</span><span class="info-value">$String.format("%,.0f", $srv.get("connections_current")) / $String.format("%,.0f", $srv.get("connections_available"))</span></div>
+            <div class="info-row"><span class="info-label">Connections Created</span><span class="info-value">$String.format("%,.0f", $srv.get("connections_total"))</span></div>
+            <div class="info-row"><span class="info-label">User Asserts</span><span class="info-value">$String.format("%,.0f", $srv.get("asserts_user"))</span></div>
+            #if($host)
+            <div class="info-row"><span class="info-label">CPU Cores</span><span class="info-value">$host.get("cores")</span></div>
+            <div class="info-row"><span class="info-label">Memory (MB)</span><span class="info-value">$String.format("%,.0f", $host.get("memSizeMB"))</span></div>
+            <div class="info-row"><span class="info-label">Arch</span><span class="info-value">$host.get("arch")</span></div>
+            <div class="info-row"><span class="info-label">OS</span><span class="info-value">$host.get("osName")</span></div>
+            #end
+        </div>
+    </div>
+    #end
+    #end
+    </div>
+
+    <h2 id="shards">Shards</h2>
+    #set($firstSection = $sections.get($nodeTypes.get(0)))
+    #set($shardList = $firstSection.get("shards"))
+    #if($shardList && $shardList.size() > 0)
+    <table id="shards-table">
+        <thead><tr>
+            <th class="sortable" onclick="sortTable('shards-table',0)">Shard ID</th>
+            <th class="sortable" onclick="sortTable('shards-table',1)">State</th>
+            <th class="sortable" onclick="sortTable('shards-table',2)">Host</th>
+        </tr></thead>
+        <tbody>
+        #foreach($shard in $shardList)
+        <tr>
+            <td>$shard.get("_id")</td>
+            <td>$shard.get("state")</td>
+            <td style="font-size:0.8em">$shard.get("host")</td>
+        </tr>
+        #end
+        </tbody>
+    </table>
+    #else
+    <p>No shard data available.</p>
+    #end
+
+    <h2 id="database-stats">Database Stats (MB)</h2>
+    #foreach($nodeType in $nodeTypes)
+    #set($sec = $sections.get($nodeType))
+    #set($dbStats = $sec.get("databaseStats"))
+    #if($dbStats && $dbStats.size() > 0)
+    <h3>
+        #if($nodeType == "ELECTABLE")<span class="badge badge-electable">ELECTABLE</span>#elseif($nodeType == "PRIMARY")<span class="badge badge-primary">PRIMARY</span>#else<span class="badge badge-analytics">$nodeType</span>#end
+    </h3>
+    <table id="db-stats-$nodeType">
+        <thead><tr>
+            <th class="sortable" onclick="sortTable('db-stats-$nodeType',0)">Database</th>
+            <th class="sortable number" onclick="sortTable('db-stats-$nodeType',1)">Objects</th>
+            <th class="sortable number" onclick="sortTable('db-stats-$nodeType',2)">Collections</th>
+            <th class="sortable number" onclick="sortTable('db-stats-$nodeType',3)">Data (MB)</th>
+            <th class="sortable number" onclick="sortTable('db-stats-$nodeType',4)">Storage (MB)</th>
+            <th class="sortable number" onclick="sortTable('db-stats-$nodeType',5)">Index (MB)</th>
+        </tr></thead>
+        <tbody>
+        #foreach($row in $dbStats)
+        <tr>
+            <td>$row.get("db")</td>
+            <td class="number">$String.format("%,.0f", $row.get("objects"))</td>
+            <td class="number">$String.format("%,.0f", $row.get("collections"))</td>
+            <td class="number">$String.format("%,.3f", $row.get("dataSize"))</td>
+            <td class="number">$String.format("%,.3f", $row.get("storageSize"))</td>
+            <td class="number">$String.format("%,.3f", $row.get("indexSize"))</td>
+        </tr>
+        #end
+        </tbody>
+    </table>
+    #end
+    #end
+
+    <h2 id="collection-stats">Collection Stats (MB)</h2>
+    #foreach($nodeType in $nodeTypes)
+    #set($sec = $sections.get($nodeType))
+    #set($collStats = $sec.get("collectionStats"))
+    #if($collStats && $collStats.size() > 0)
+    <h3>
+        #if($nodeType == "ELECTABLE")<span class="badge badge-electable">ELECTABLE</span>#elseif($nodeType == "PRIMARY")<span class="badge badge-primary">PRIMARY</span>#else<span class="badge badge-analytics">$nodeType</span>#end
+    </h3>
+    <div class="controls">
+        <input type="text" id="coll-filter-$nodeType" class="filter-input" placeholder="Filter collections...">
+        <button class="clear-btn" onclick="document.getElementById('coll-filter-$nodeType').value=''; filterTable('coll-table-$nodeType','coll-filter-$nodeType',0);">Clear</button>
+    </div>
+    <table id="coll-table-$nodeType">
+        <thead><tr>
+            <th class="sortable" onclick="sortTable('coll-table-$nodeType',0)">Namespace</th>
+            <th class="sortable number" onclick="sortTable('coll-table-$nodeType',1)">Count</th>
+            <th class="sortable number" onclick="sortTable('coll-table-$nodeType',2)">Size (MB)</th>
+            <th class="sortable number" onclick="sortTable('coll-table-$nodeType',3)">Storage (MB)</th>
+            <th class="sortable number" onclick="sortTable('coll-table-$nodeType',4)">Indexes</th>
+            <th class="sortable number" onclick="sortTable('coll-table-$nodeType',5)">Index Size (MB)</th>
+        </tr></thead>
+        <tbody>
+        #foreach($row in $collStats)
+        <tr>
+            <td>$row.get("ns")</td>
+            <td class="number">$String.format("%,.0f", $row.get("count"))</td>
+            <td class="number">$String.format("%,.3f", $row.get("size"))</td>
+            <td class="number">$String.format("%,.3f", $row.get("storageSize"))</td>
+            <td class="number">$row.get("nindexes")</td>
+            <td class="number">$String.format("%,.3f", $row.get("totalIndexSize"))</td>
+        </tr>
+        #end
+        </tbody>
+    </table>
+    #end
+    #end
+
+    #if($hasComparison)
+    <h2 id="comparison">ELECTABLE vs PRIMARY &mdash; Collection Comparison</h2>
+    <p>Rows highlighted in yellow have a document count mismatch between node types.</p>
+    <div class="controls">
+        <input type="text" id="comp-filter" class="filter-input" placeholder="Filter namespaces...">
+        <button class="clear-btn" onclick="document.getElementById('comp-filter').value=''; filterTable('comp-table','comp-filter',0);">Clear</button>
+    </div>
+    <table id="comp-table">
+        <thead><tr>
+            <th class="sortable" onclick="sortTable('comp-table',0)">Namespace</th>
+            <th class="sortable number" onclick="sortTable('comp-table',1)">ELECTABLE Count</th>
+            <th class="sortable number" onclick="sortTable('comp-table',2)">PRIMARY Count</th>
+            <th class="sortable number" onclick="sortTable('comp-table',3)">ELECTABLE Storage (MB)</th>
+            <th class="sortable number" onclick="sortTable('comp-table',4)">PRIMARY Storage (MB)</th>
+            <th class="sortable number" onclick="sortTable('comp-table',5)">Count Delta</th>
+        </tr></thead>
+        <tbody>
+        #foreach($row in $comparison)
+        <tr#if($row.get("mismatch")) class="mismatch"#end>
+            <td>$row.get("ns")</td>
+            <td class="number">$String.format("%,.0f", $row.get("electableCount"))</td>
+            <td class="number">$String.format("%,.0f", $row.get("primaryCount"))</td>
+            <td class="number">$String.format("%,.3f", $row.get("electableStorage"))</td>
+            <td class="number">$String.format("%,.3f", $row.get("primaryStorage"))</td>
+            <td class="number">#if($row.get("mismatch"))<b>$String.format("%,.0f", $row.get("delta"))</b>#else$String.format("%,.0f", $row.get("delta"))#end</td>
+        </tr>
+        #end
+        </tbody>
+    </table>
+    #end
+
+    <h2 id="index-stats">Index Stats ($indexStats)</h2>
+    #set($ixTable = $indexStatsTable)
+    #set($ixHosts = $ixTable.get("hosts"))
+    #set($ixRows = $ixTable.get("rows"))
+    #set($hostColOffset = 3)
+    <p>Accesses per node instance (max across node types). Zero-access indexes highlighted — may be candidates for removal. config.* excluded.</p>
+    <div class="controls">
+        <input type="text" id="ix-filter" class="filter-input" placeholder="Filter by namespace or key...">
+        <button class="clear-btn" onclick="document.getElementById('ix-filter').value=''; filterIndexTable('ix-table','ix-filter');">Clear</button>
+    </div>
+    <table id="ix-table">
+        <thead><tr>
+            <th class="sortable" onclick="sortTable('ix-table',0)" style="min-width:200px">Namespace</th>
+            <th class="sortable" onclick="sortTable('ix-table',1)" style="min-width:180px">Index Key</th>
+            <th class="sortable" onclick="sortTable('ix-table',2)" style="min-width:120px">Options</th>
+            #set($colIdx = $hostColOffset)
+            #foreach($host in $ixHosts)
+            <th class="sortable number" onclick="sortTable('ix-table',$colIdx)" style="font-size:0.75em;word-break:break-all;min-width:90px">$host</th>
+            #set($colIdx = $colIdx + 1)
+            #end
+            <th class="sortable number" onclick="sortTable('ix-table',$colIdx)" style="min-width:90px">Total</th>
+        </tr></thead>
+        <tbody>
+        #foreach($row in $ixRows)
+        #set($hostMap = $row.get("hostAccesses"))
+        <tr#if($row.get("total") == 0) class="zero-access"#end>
+            <td>$row.get("ns")</td>
+            <td style="font-family:monospace;font-size:0.85em">$row.get("key")</td>
+            <td style="font-size:0.85em;color:#5d6c74">$row.get("options")</td>
+            #foreach($host in $ixHosts)
+            #set($hv = $hostMap.get($host))
+            <td class="number">#if($hv)$String.format("%,.0f", $hv)#else&mdash;#end</td>
+            #end
+            <td class="number"><b>$String.format("%,.0f", $row.get("total"))</b></td>
+        </tr>
+        #end
+        </tbody>
+    </table>
+
+</div>
+
+<script>
+function sortTable(tableId, col) {
+    const table = document.getElementById(tableId);
+    const tbody = table.querySelector('tbody');
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    const th = table.querySelectorAll('thead th')[col];
+    const asc = !th.classList.contains('sort-asc');
+
+    table.querySelectorAll('thead th').forEach(h => {
+        h.classList.remove('sort-asc', 'sort-desc');
+        if (h.classList.contains('sortable') && !h.classList.contains('sort-asc') && !h.classList.contains('sort-desc')) {
+            h.className = h.className.replace(' sort-asc', '').replace(' sort-desc', '');
+        }
+    });
+    th.classList.add(asc ? 'sort-asc' : 'sort-desc');
+
+    rows.sort((a, b) => {
+        const aText = a.cells[col] ? a.cells[col].innerText.replace(/,/g, '') : '';
+        const bText = b.cells[col] ? b.cells[col].innerText.replace(/,/g, '') : '';
+        const aNum = parseFloat(aText);
+        const bNum = parseFloat(bText);
+        if (!isNaN(aNum) && !isNaN(bNum)) return asc ? aNum - bNum : bNum - aNum;
+        return asc ? aText.localeCompare(bText) : bText.localeCompare(aText);
+    });
+    rows.forEach(r => tbody.appendChild(r));
+}
+
+function filterTable(tableId, inputId, col) {
+    const filter = document.getElementById(inputId).value.toLowerCase();
+    const table = document.getElementById(tableId);
+    if (!table) return;
+    Array.from(table.querySelector('tbody').rows).forEach(row => {
+        const cell = row.cells[col];
+        row.style.display = (!filter || (cell && cell.innerText.toLowerCase().includes(filter))) ? '' : 'none';
+    });
+}
+
+function filterIndexTable(tableId, inputId) {
+    const filter = document.getElementById(inputId).value.toLowerCase();
+    const table = document.getElementById(tableId);
+    if (!table) return;
+    Array.from(table.querySelector('tbody').rows).forEach(row => {
+        const ns = row.cells[0] ? row.cells[0].innerText.toLowerCase() : '';
+        const key = row.cells[1] ? row.cells[1].innerText.toLowerCase() : '';
+        row.style.display = (!filter || ns.includes(filter) || key.includes(filter)) ? '' : 'none';
+    });
+}
+
+document.querySelectorAll('.filter-input').forEach(input => {
+    input.addEventListener('input', function() {
+        if (this.id === 'ix-filter') {
+            filterIndexTable('ix-table', 'ix-filter');
+        } else {
+            const tableId = this.id.replace('coll-filter-', 'coll-table-')
+                                    .replace('db-filter-', 'db-stats-')
+                                    .replace('comp-filter', 'comp-table');
+            filterTable(tableId, this.id, 0);
+        }
+    });
+});
+</script>
+</body>
+</html>
