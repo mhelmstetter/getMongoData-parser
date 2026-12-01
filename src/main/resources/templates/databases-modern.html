@@ -1,0 +1,781 @@
+#set($String = "abc")
+#set($clusterStats = $databases.getStats())
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>${reportName} - MongoDB getMongoData</title>
+    <style>
+        html { height: 100%; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            background-color: #f8f9fa;
+            height: 100%;
+        }
+        .container { max-width: 95%; margin: 0 auto; padding: 20px; }
+        h1 { color: #001E2B; text-align: center; margin-bottom: 10px; }
+        h2 {
+            color: #001E2B;
+            margin-top: 40px;
+            margin-bottom: 20px;
+            border-bottom: 2px solid #00684A;
+            padding-bottom: 5px;
+            scroll-margin-top: 70px;
+        }
+        h3 {
+            color: #001E2B;
+            margin-top: 30px;
+            margin-bottom: 15px;
+            border-bottom: 2px solid #00684A;
+            padding-bottom: 5px;
+        }
+        .nav-header {
+            background-color: #001E2B;
+            color: white;
+            padding: 15px;
+            margin-bottom: 30px;
+            border-radius: 8px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        .nav-content { max-width: 95%; margin: 0 auto; padding: 0 20px; }
+        .nav-title { margin: 0 0 10px 0; font-size: 1.2em; font-weight: bold; }
+        .nav-links { display: flex; flex-wrap: wrap; gap: 10px; }
+        .nav-link {
+            color: #ffffff;
+            text-decoration: none;
+            padding: 8px 12px;
+            border-radius: 4px;
+            background-color: #00684A;
+            transition: background-color 0.2s;
+            font-size: 0.9em;
+        }
+        .nav-link:hover { background-color: #006CFA; color: white; }
+        .nav-link.active { background-color: #00ED64; color: #001E2B; }
+        .report-info { color: #b8c4c2; font-size: 0.85em; margin-top: 5px; }
+        .summary {
+            background-color: #f0f7f4;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            border-left: 4px solid #00684A;
+        }
+        .summary h3 { margin-top: 0; color: #00684A; }
+        .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+        .summary-item { background-color: white; padding: 10px; border-radius: 4px; border-left: 4px solid #00684A; }
+        .summary-label { font-weight: bold; color: #21313C; }
+        .summary-value { font-size: 18px; color: #00684A; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+        th, td { border: 1px solid #b8c4c2; padding: 8px; text-align: left; }
+        thead { background-color: #00684A; color: white; }
+        thead th {
+            position: sticky;
+            top: 70px;
+            background-color: #00684A;
+            z-index: 10;
+            cursor: pointer;
+            user-select: none;
+            font-weight: bold;
+        }
+        th:hover { background-color: #001E2B; }
+        th.sortable::after { content: '⇅'; font-size: 12px; opacity: 0.5; margin-left: 5px; }
+        th.sort-asc::after { content: '▲'; opacity: 1; margin-left: 5px; }
+        th.sort-desc::after { content: '▼'; opacity: 1; margin-left: 5px; }
+        tbody tr:nth-child(even) { background-color: #f8f9fa; }
+        tbody tr:hover { background-color: #E9FF99; }
+        .number { text-align: right; }
+        .right { text-align: right; margin-right: 1em; }
+        .left { text-align: left; margin-left: 1em; }
+        .nowrap1 { white-space: nowrap; vertical-align: middle; }
+        .filter-input {
+            padding: 8px;
+            border: 1px solid #b8c4c2;
+            border-radius: 4px;
+            margin-right: 10px;
+            width: 200px;
+        }
+        .controls {
+            margin-bottom: 15px;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        .clear-btn, .manage-cols-btn {
+            padding: 8px 12px;
+            background-color: #5d6c74;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .clear-btn:hover, .manage-cols-btn:hover { background-color: #21313C; }
+        .manage-cols-btn { background-color: #00684A; }
+        .manage-cols-btn:hover { background-color: #006CFA; }
+        .col-hide-btn {
+            margin-left: 8px;
+            cursor: pointer;
+            color: #ff6b6b;
+            font-weight: bold;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+        th:hover .col-hide-btn {
+            opacity: 1;
+        }
+        .col-hide-btn:hover {
+            color: #ff0000;
+        }
+        .hidden-col {
+            display: none;
+        }
+
+        /* Modal styles */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0, 0, 0, 0.4);
+        }
+        .modal-content {
+            background-color: #fefefe;
+            margin: 10% auto;
+            padding: 20px;
+            border: 1px solid #888;
+            border-radius: 8px;
+            width: 400px;
+            max-width: 80%;
+        }
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            border-bottom: 2px solid #00684A;
+            padding-bottom: 10px;
+        }
+        .modal-header h3 {
+            margin: 0;
+            color: #001E2B;
+            border: none;
+            padding: 0;
+        }
+        .close {
+            color: #aaa;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .close:hover,
+        .close:focus {
+            color: #000;
+        }
+        .modal-body {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .column-item {
+            padding: 8px;
+            margin: 4px 0;
+            background-color: #f0f7f4;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        .column-item:hover {
+            background-color: #E9FF99;
+        }
+        .column-item.hidden {
+            background-color: #ffebee;
+        }
+    </style>
+</head>
+<body>
+    <div class="nav-header">
+        <div class="nav-content">
+            <div class="nav-title">${reportName}</div>
+            <div class="nav-links">
+                <a href="#cluster-info" class="nav-link">Cluster Info</a>
+                <a href="#databases" class="nav-link">Databases</a>
+                #foreach( $db in $databases.getDatabases() )
+                <a href="#${db.getName()}" class="nav-link">${db.getName()}</a>
+                #end
+                <a href="#redundant-indexes" class="nav-link">Redundant Indexes</a>
+            </div>
+            #if($reportDate)
+            <div class="report-info">Generated on ${reportDate}</div>
+            #end
+        </div>
+    </div>
+
+    <div class="container">
+        <h2 id="cluster-info">Cluster Information</h2>
+        <div class="summary">
+            <h3>Summary</h3>
+            <div class="summary-grid">
+                <div class="summary-item">
+                    <div class="summary-label">Data Size (MB)</div>
+                    <div class="summary-value">$String.format("%,.0f", ${databases.getStats().dataSize})</div>
+                </div>
+                <div class="summary-item">
+                    <div class="summary-label">Storage Size (MB)</div>
+                    <div class="summary-value">$String.format("%,.0f", ${databases.getStats().storageSize})</div>
+                </div>
+                <div class="summary-item">
+                    <div class="summary-label">Index Size (MB)</div>
+                    <div class="summary-value">$String.format("%,.0f", ${databases.getStats().indexSize})</div>
+                </div>
+                <div class="summary-item">
+                    <div class="summary-label">MongoDB Version</div>
+                    <div class="summary-value">${version}</div>
+                </div>
+            </div>
+        </div>
+
+        <h2 id="databases">Databases</h2>
+        <div class="controls">
+            <input type="text" id="dbFilter" class="filter-input" placeholder="Filter databases...">
+            <button class="clear-btn" onclick="document.getElementById('dbFilter').value=''; filterTable('databases-table', 'dbFilter', 0);">Clear</button>
+            <button class="manage-cols-btn" onclick="openColumnModal('databases-table')">Manage Columns</button>
+        </div>
+        <table id="databases-table">
+            <thead>
+                <tr>
+                    <th class="sortable" onclick="sortTable('databases-table', 0)" data-col-name="Database">Database<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('databases-table', 0)">✕</span></th>
+                    #if($sharded)
+                    <th class="sortable" onclick="sortTable('databases-table', 1)" data-col-name="Sharded">Sharded<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('databases-table', 1)">✕</span></th>
+                    <th class="sortable" onclick="sortTable('databases-table', 2)" data-col-name="Primary">Primary<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('databases-table', 2)">✕</span></th>
+                    #set($colOffset = 3)
+                    #else
+                    #set($colOffset = 1)
+                    #end
+                    <th class="sortable number" onclick="sortTable('databases-table', ${colOffset})" data-col-name="Collections">Collections<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('databases-table', ${colOffset})">✕</span></th>
+                    <th class="sortable number" onclick="sortTable('databases-table', ${colOffset}+1)" data-col-name="Objects">Objects<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('databases-table', ${colOffset}+1)">✕</span></th>
+                    <th class="sortable number" onclick="sortTable('databases-table', ${colOffset}+2)" data-col-name="Avg Obj Size">Avg Obj Size<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('databases-table', ${colOffset}+2)">✕</span></th>
+                    <th class="sortable number" onclick="sortTable('databases-table', ${colOffset}+3)" data-col-name="Data Size (GB)">Data Size (GB)<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('databases-table', ${colOffset}+3)">✕</span></th>
+                    <th class="sortable number" onclick="sortTable('databases-table', ${colOffset}+4)" data-col-name="Storage Size (GB)">Storage Size (GB)<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('databases-table', ${colOffset}+4)">✕</span></th>
+                    <th class="sortable number" onclick="sortTable('databases-table', ${colOffset}+5)" data-col-name="Indexes">Indexes<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('databases-table', ${colOffset}+5)">✕</span></th>
+                    <th class="sortable number" onclick="sortTable('databases-table', ${colOffset}+6)" data-col-name="Index Size (MB)">Index Size (MB)<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('databases-table', ${colOffset}+6)">✕</span></th>
+                    <th class="sortable number" onclick="sortTable('databases-table', ${colOffset}+7)" data-col-name="Data in Cache (GB)">Data in Cache (GB)<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('databases-table', ${colOffset}+7)">✕</span></th>
+                    <th class="sortable number" onclick="sortTable('databases-table', ${colOffset}+8)" data-col-name="Index in Cache (GB)">Index in Cache (GB)<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('databases-table', ${colOffset}+8)">✕</span></th>
+                </tr>
+            </thead>
+            <tbody>
+            #foreach( $db in $databases.getDatabases() )
+            #set($dbStats = $db.getDbStats())
+            <tr>
+                <td class="left"><b><a href="#${db.getName()}">${db.getName()}</a></b></td>
+                #if($sharded)
+                <td>${db.shardingEnabled}</td>
+                <td>${db.primaryShard}</td>
+                #end
+                <td class="right">${dbStats.getCollections()}</td>
+                <td class="right">$String.format("%,d", ${dbStats.objects})</td>
+                <td class="right">$String.format("%,.0f", ${dbStats.avgObjSize})</td>
+                <td class="right">$String.format("%,.1f", ${dbStats.dataSizeGB})</td>
+                <td class="right">$String.format("%,.1f", ${dbStats.storageSizeGB})</td>
+                <td class="right">${dbStats.indexes}</td>
+                <td class="right">$String.format("%,.0f", ${dbStats.indexSize})</td>
+                <td class="right">$String.format("%,.1f", ${db.totalDataBytesInCache})</td>
+                <td class="right">$String.format("%,.1f", ${db.totalIndexBytesInCache})</td>
+            </tr>
+            #end
+            </tbody>
+        </table>
+
+        #foreach( $db in $databases.getDatabases() )
+        <h2 id="${db.getName()}">Database: ${db.getName()}</h2>
+
+        <div class="controls">
+            <input type="text" id="${db.getName()}-filter" class="filter-input" placeholder="Filter collections...">
+            <button class="clear-btn" onclick="document.getElementById('${db.getName()}-filter').value=''; filterTable('${db.getName()}-table', '${db.getName()}-filter', 0);">Clear</button>
+            <button class="manage-cols-btn" onclick="openColumnModal('${db.getName()}-table')">Manage Columns</button>
+        </div>
+
+        #if($shardStats)
+        ## Shard Stats Report - Show collection stats broken down by shard
+        #set($shardNames = $db.getSortedShardNames())
+
+        <table id="${db.getName()}-table">
+            <thead>
+                <tr>
+                    <th class="sortable" onclick="sortTable('${db.getName()}-table', 0, this)" data-col-name="Collection" rowspan="2" style="position: sticky; top: 70px; z-index: 11;">Collection</th>
+                    <th class="sortable number" onclick="sortTable('${db.getName()}-table', 1, this)" data-col-name="Imbalance (%)" rowspan="2" style="position: sticky; top: 70px; z-index: 11;">Imbalance (%)</th>
+                    #set($colIdx = 2)
+                    #foreach( $shardName in $shardNames )
+                    <th colspan="2" style="text-align: center; background-color: #001E2B; position: sticky; top: 70px; z-index: 11;">$shardName</th>
+                    #end
+                </tr>
+                <tr style="position: sticky; top: 105px; z-index: 11;">
+                    #foreach( $shardName in $shardNames )
+                    <th class="sortable number" onclick="sortTable('${db.getName()}-table', ${colIdx}, this)" data-col-name="${shardName} Data (GB)" style="background-color: #00684A;">Data (GB)</th>
+                    #set($colIdx = $colIdx + 1)
+                    <th class="sortable number" onclick="sortTable('${db.getName()}-table', ${colIdx}, this)" data-col-name="${shardName} Index (MB)" style="background-color: #00684A;">Index (MB)</th>
+                    #set($colIdx = $colIdx + 1)
+                    #end
+                </tr>
+            </thead>
+            <tbody>
+            #foreach( $coll in $db.getCollections() )
+            #set($collStats = $coll.getCollectionStats())
+            ## Only include sharded collections - check if collection is actually sharded
+            #if($collStats && $collStats.isSharded() && $collStats.getShards())
+            ## Calculate imbalance - collect all shard data and index sizes
+            #set($dataSizes = [])
+            #set($indexSizes = [])
+            #foreach( $shardName in $shardNames )
+            #if($collStats.getShards().get($shardName))
+            #set($shardStats = $collStats.getShards().get($shardName))
+            #set($shardDataSizeGB = ${shardStats.getSize()} / 1024)
+            #set($added = $dataSizes.add($shardDataSizeGB))
+            #set($added = $indexSizes.add(${shardStats.getTotalIndexSize()}))
+            #end
+            #end
+            ## Find min/max for data sizes
+            #set($minData = 999999999.0)
+            #set($maxData = 0.0)
+            #foreach($size in $dataSizes)
+            #if($size < $minData)
+            #set($minData = $size)
+            #end
+            #if($size > $maxData)
+            #set($maxData = $size)
+            #end
+            #end
+            ## Find min/max for index sizes
+            #set($minIndex = 999999999.0)
+            #set($maxIndex = 0.0)
+            #foreach($size in $indexSizes)
+            #if($size < $minIndex)
+            #set($minIndex = $size)
+            #end
+            #if($size > $maxIndex)
+            #set($maxIndex = $size)
+            #end
+            #end
+            ## Calculate imbalance percentages
+            #set($dataImbalance = 0.0)
+            #set($indexImbalance = 0.0)
+            #if($maxData > 0)
+            #set($dataImbalance = (($maxData - $minData) / $maxData) * 100)
+            #end
+            #if($maxIndex > 0)
+            #set($indexImbalance = (($maxIndex - $minIndex) / $maxIndex) * 100)
+            #end
+            ## Determine if there's an imbalance warning
+            #set($hasImbalance = false)
+            #set($imbalanceValue = 0.0)
+            #if($dataImbalance > 15 || $indexImbalance > 15)
+            #set($hasImbalance = true)
+            #if($dataImbalance > $indexImbalance)
+            #set($imbalanceValue = $dataImbalance)
+            #else
+            #set($imbalanceValue = $indexImbalance)
+            #end
+            #end
+            ## Calculate averages for highlighting cells with >= 20% deviation
+            #set($avgData = 0.0)
+            #set($avgIndex = 0.0)
+            #if($dataSizes.size() > 0)
+            #set($sumData = 0.0)
+            #foreach($size in $dataSizes)
+            #set($sumData = $sumData + $size)
+            #end
+            #set($avgData = $sumData / $dataSizes.size())
+            #end
+            #if($indexSizes.size() > 0)
+            #set($sumIndex = 0.0)
+            #foreach($size in $indexSizes)
+            #set($sumIndex = $sumIndex + $size)
+            #end
+            #set($avgIndex = $sumIndex / $indexSizes.size())
+            #end
+            <tr>
+                <td><b>${coll.getName()}</b></td>
+                <td class="right"#if($hasImbalance) style="background-color: #ffe6e6; font-weight: bold;"#end title="Data imbalance: $String.format("%.1f", $dataImbalance)%, Index imbalance: $String.format("%.1f", $indexImbalance)%">$String.format("%.1f", $imbalanceValue)%</td>
+                #foreach( $shardName in $shardNames )
+                #if($collStats.getShards().get($shardName))
+                #set($shardStats = $collStats.getShards().get($shardName))
+                #set($shardDataSizeGB = ${shardStats.getSize()} / 1024)
+                ## Check if this shard deviates >= 20% from average
+                #set($dataDeviation = 0.0)
+                #set($indexDeviation = 0.0)
+                #set($dataColor = "")
+                #set($indexColor = "")
+                #if($avgData > 0)
+                #set($dataDeviation = (($shardDataSizeGB - $avgData) / $avgData) * 100)
+                #if($dataDeviation >= 20)
+                #set($dataColor = "#ffcccc")
+                #elseif($dataDeviation <= -20)
+                #set($dataColor = "#cce5ff")
+                #end
+                #end
+                #if($avgIndex > 0)
+                #set($indexDeviation = ((${shardStats.getTotalIndexSize()} - $avgIndex) / $avgIndex) * 100)
+                #if($indexDeviation >= 20)
+                #set($indexColor = "#ffcccc")
+                #elseif($indexDeviation <= -20)
+                #set($indexColor = "#cce5ff")
+                #end
+                #end
+                <td class="right"#if($dataColor != "") style="background-color: $dataColor;"#end>$String.format("%,.1f", $shardDataSizeGB)</td>
+                <td class="right"#if($indexColor != "") style="background-color: $indexColor;"#end>$String.format("%,.0f", ${shardStats.getTotalIndexSize()})</td>
+                #else
+                <td class="right">-</td>
+                <td class="right">-</td>
+                #end
+                #end
+            </tr>
+            #end
+            #end
+            </tbody>
+        </table>
+        #else
+        ## Normal Report - Show aggregated collection stats
+        <table id="${db.getName()}-table">
+            <thead>
+                <tr>
+                    <th class="sortable" onclick="sortTable('${db.getName()}-table', 0)" data-col-name="Collection">Collection<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('${db.getName()}-table', 0)">✕</span></th>
+                    <th class="sortable" onclick="sortTable('${db.getName()}-table', 1)" data-col-name="Type">Type<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('${db.getName()}-table', 1)">✕</span></th>
+                    #if($sharded)
+                    <th class="sortable" onclick="sortTable('${db.getName()}-table', 2)" data-col-name="Sharded">Sharded<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('${db.getName()}-table', 2)">✕</span></th>
+                    #set($colOffset = 3)
+                    #else
+                    #set($colOffset = 2)
+                    #end
+                    <th class="sortable number" onclick="sortTable('${db.getName()}-table', ${colOffset})" data-col-name="Count">Count<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('${db.getName()}-table', ${colOffset})">✕</span></th>
+                    <th class="sortable number" onclick="sortTable('${db.getName()}-table', ${colOffset}+1)" data-col-name="Avg Obj Size">Avg Obj Size<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('${db.getName()}-table', ${colOffset}+1)">✕</span></th>
+                    <th class="sortable number" onclick="sortTable('${db.getName()}-table', ${colOffset}+2)" data-col-name="Data Size (GB)">Data Size (GB)<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('${db.getName()}-table', ${colOffset}+2)">✕</span></th>
+                    <th class="sortable number" onclick="sortTable('${db.getName()}-table', ${colOffset}+3)" data-col-name="Storage Size (GB)">Storage Size (GB)<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('${db.getName()}-table', ${colOffset}+3)">✕</span></th>
+                    <th class="sortable number" onclick="sortTable('${db.getName()}-table', ${colOffset}+4)" data-col-name="Compression Ratio">Compression Ratio<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('${db.getName()}-table', ${colOffset}+4)">✕</span></th>
+                    <th class="sortable number" onclick="sortTable('${db.getName()}-table', ${colOffset}+5)" data-col-name="Indexes">Indexes<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('${db.getName()}-table', ${colOffset}+5)">✕</span></th>
+                    <th class="sortable number" onclick="sortTable('${db.getName()}-table', ${colOffset}+6)" data-col-name="Index Size (MB)">Index Size (MB)<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('${db.getName()}-table', ${colOffset}+6)">✕</span></th>
+                    <th class="sortable number" onclick="sortTable('${db.getName()}-table', ${colOffset}+7)" data-col-name="Bytes in cache (GB)">Bytes in cache (GB)<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('${db.getName()}-table', ${colOffset}+7)">✕</span></th>
+                    <th class="sortable number" onclick="sortTable('${db.getName()}-table', ${colOffset}+8)" data-col-name="Bytes read (GB)">Bytes read (GB)<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('${db.getName()}-table', ${colOffset}+8)">✕</span></th>
+                    <th class="sortable number" onclick="sortTable('${db.getName()}-table', ${colOffset}+9)" data-col-name="Bytes written (GB)">Bytes written (GB)<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('${db.getName()}-table', ${colOffset}+9)">✕</span></th>
+                    <th class="sortable number" onclick="sortTable('${db.getName()}-table', ${colOffset}+10)" data-col-name="Bytes avail reuse (GB)">Bytes avail reuse (GB)<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('${db.getName()}-table', ${colOffset}+10)">✕</span></th>
+                </tr>
+            </thead>
+            <tbody>
+            #foreach( $coll in $db.getCollections() )
+            #set($collStats = $coll.getCollectionStats())
+            <tr>
+                <td><b><a href="#${db.getName()}_${coll.getName()}">${coll.getName()}</a></b></td>
+                <td>#if($coll.getType())${coll.getType()}#{else}-#end</td>
+                #if($sharded)
+                <td>${collStats.sharded}</td>
+                #end
+                <td class="right">$String.format("%,.0f", ${collStats.getCount()})</td>
+                <td class="right">$String.format("%,.0f", ${collStats.avgObjSize})</td>
+                <td class="right">$String.format("%,.0f", ${collStats.dataSizeGB})</td>
+                <td class="right">$String.format("%,.0f", ${collStats.storageSizeGB})</td>
+                <td class="right">${collStats.compression}</td>
+                <td class="right">$String.format("%,.0f", ${collStats.nindexes})</td>
+                <td class="right">$String.format("%,.0f", ${collStats.totalIndexSize})</td>
+                <td class="right">$String.format("%,.0f", ${collStats.bytesInCacheGb})</td>
+                <td class="right">$String.format("%,.0f", ${collStats.bytesReadIntoCacheGb})</td>
+                <td class="right">$String.format("%,.0f", ${collStats.bytesWrittenFromCacheGb})</td>
+                <td class="right">$String.format("%,.0f", ${collStats.fileMbAvailable})</td>
+            </tr>
+            #end
+            </tbody>
+        </table>
+        #end
+        #end
+
+        #if(!$shardStats)
+        ## Index tables - only shown in normal report mode
+        #foreach( $db in $databases.getDatabases() )
+        #foreach( $coll in $db.getCollections() )
+        #set($collStats = $coll.getCollectionStats())
+        <h3 id="${db.getName()}_${coll.getName()}">${db.getName()}.${coll.getName()}</h3>
+
+        <table id="${db.getName()}_${coll.getName()}-idx-table">
+            <thead>
+                <tr>
+                    <th class="sortable" onclick="sortTable('${db.getName()}_${coll.getName()}-idx-table', 0)" data-col-name="Index">Index<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('${db.getName()}_${coll.getName()}-idx-table', 0)">✕</span></th>
+                    <th class="sortable number" onclick="sortTable('${db.getName()}_${coll.getName()}-idx-table', 1)" data-col-name="Index Size (MB)">Index Size (MB)<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('${db.getName()}_${coll.getName()}-idx-table', 1)">✕</span></th>
+                    <th class="sortable number" onclick="sortTable('${db.getName()}_${coll.getName()}-idx-table', 2)" data-col-name="Accesses">Accesses<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('${db.getName()}_${coll.getName()}-idx-table', 2)">✕</span></th>
+                    <th class="sortable" onclick="sortTable('${db.getName()}_${coll.getName()}-idx-table', 3)" data-col-name="Since">Since<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('${db.getName()}_${coll.getName()}-idx-table', 3)">✕</span></th>
+                    <th class="sortable number" onclick="sortTable('${db.getName()}_${coll.getName()}-idx-table', 4)" data-col-name="TTL expireAfterSeconds">TTL expireAfterSeconds<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('${db.getName()}_${coll.getName()}-idx-table', 4)">✕</span></th>
+                </tr>
+            </thead>
+            <tbody>
+            #foreach( $ix in $coll.getIndexes() )
+            <tr>
+                <td><b>${ix.name}</b></td>
+                <td class="right">$String.format("%,.0f", ${ix.size})</td>
+                <td class="right">$String.format("%,d", ${ix.accessOps})</td>
+                <td class="nowrap1">
+                #foreach( $access in $ix.accessDates )
+                    $access
+                    #if($velocityHasNext)
+                    <br/>
+                    #end
+                #end
+                </td>
+                <td class="right">$String.format("%,d", ${ix.expireAfterSeconds})</td>
+            </tr>
+            #end
+            </tbody>
+        </table>
+        #end
+        #end
+        #end
+
+        <!-- Redundant Indexes Section -->
+        <h2 id="redundant-indexes">Redundant Indexes</h2>
+        <p>Redundant indexes are those that share the same prefix pattern with another index. For example, if you have indexes on (a), (a, b), and (a, b, c), then indexes (a) and (a, b) are redundant because they are prefixes of (a, b, c).</p>
+
+        #set($hasRedundantIndexes = false)
+        #foreach( $db in $databases.getDatabases() )
+        #foreach( $coll in $db.getCollections() )
+        #foreach( $ix in $coll.getIndexes() )
+        #if($ix.isRedundant())
+        #set($hasRedundantIndexes = true)
+        #end
+        #end
+        #end
+        #end
+
+        #if($hasRedundantIndexes)
+        <div class="controls">
+            <input type="text" id="redundant-filter" class="filter-input" placeholder="Filter redundant indexes...">
+            <button class="clear-btn" onclick="document.getElementById('redundant-filter').value=''; filterTable('redundant-indexes-table', 'redundant-filter', 0);">Clear</button>
+            <button class="manage-cols-btn" onclick="openColumnModal('redundant-indexes-table')">Manage Columns</button>
+        </div>
+
+        <table id="redundant-indexes-table">
+            <thead>
+                <tr>
+                    <th class="sortable" onclick="sortTable('redundant-indexes-table', 0)" data-col-name="Database">Database<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('redundant-indexes-table', 0)">✕</span></th>
+                    <th class="sortable" onclick="sortTable('redundant-indexes-table', 1)" data-col-name="Collection">Collection<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('redundant-indexes-table', 1)">✕</span></th>
+                    <th class="sortable" onclick="sortTable('redundant-indexes-table', 2)" data-col-name="Index">Index<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('redundant-indexes-table', 2)">✕</span></th>
+                    <th class="sortable" onclick="sortTable('redundant-indexes-table', 3)" data-col-name="Duplicated By">Duplicated By<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('redundant-indexes-table', 3)">✕</span></th>
+                    <th class="sortable number" onclick="sortTable('redundant-indexes-table', 4)" data-col-name="Index Size (MB)">Index Size (MB)<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('redundant-indexes-table', 4)">✕</span></th>
+                    <th class="sortable number" onclick="sortTable('redundant-indexes-table', 5)" data-col-name="Accesses">Accesses<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('redundant-indexes-table', 5)">✕</span></th>
+                    <th class="sortable" onclick="sortTable('redundant-indexes-table', 6)" data-col-name="Since">Since<span class="col-hide-btn" onclick="event.stopPropagation(); hideColumn('redundant-indexes-table', 6)">✕</span></th>
+                </tr>
+            </thead>
+            <tbody>
+            #foreach( $db in $databases.getDatabases() )
+            #foreach( $coll in $db.getCollections() )
+            #foreach( $ix in $coll.getIndexes() )
+            #if($ix.isRedundant())
+            <tr>
+                <td>${db.getName()}</td>
+                <td><a href="#${db.getName()}_${coll.getName()}">${coll.getName()}</a></td>
+                <td><b>${ix.name}</b></td>
+                <td><b>${ix.duplicatedBy}</b></td>
+                <td class="right">$String.format("%,.0f", ${ix.size})</td>
+                <td class="right">$String.format("%,d", ${ix.accessOps})</td>
+                <td class="nowrap1">
+                #foreach( $access in $ix.accessDates )
+                    $access
+                    #if($velocityHasNext)
+                    <br/>
+                    #end
+                #end
+                </td>
+            </tr>
+            #end
+            #end
+            #end
+            #end
+            </tbody>
+        </table>
+        #else
+        <p style="color: #00684A; font-weight: bold;">No redundant indexes found in this cluster.</p>
+        #end
+    </div>
+
+    <!-- Column Management Modal -->
+    <div id="columnModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Manage Columns</h3>
+                <span class="close" onclick="closeColumnModal()">&times;</span>
+            </div>
+            <div class="modal-body" id="columnList">
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Column visibility management
+        let hiddenColumns = {};
+
+        function hideColumn(tableId, colIndex) {
+            if (!hiddenColumns[tableId]) {
+                hiddenColumns[tableId] = [];
+            }
+            if (!hiddenColumns[tableId].includes(colIndex)) {
+                hiddenColumns[tableId].push(colIndex);
+            }
+
+            const table = document.getElementById(tableId);
+            const headers = table.querySelectorAll('thead th');
+            const rows = table.querySelectorAll('tbody tr');
+
+            headers[colIndex].classList.add('hidden-col');
+            rows.forEach(row => {
+                const cells = row.querySelectorAll('td');
+                if (cells[colIndex]) {
+                    cells[colIndex].classList.add('hidden-col');
+                }
+            });
+        }
+
+        function showColumn(tableId, colIndex) {
+            if (hiddenColumns[tableId]) {
+                hiddenColumns[tableId] = hiddenColumns[tableId].filter(i => i !== colIndex);
+            }
+
+            const table = document.getElementById(tableId);
+            const headers = table.querySelectorAll('thead th');
+            const rows = table.querySelectorAll('tbody tr');
+
+            headers[colIndex].classList.remove('hidden-col');
+            rows.forEach(row => {
+                const cells = row.querySelectorAll('td');
+                if (cells[colIndex]) {
+                    cells[colIndex].classList.remove('hidden-col');
+                }
+            });
+        }
+
+        let currentTableId = null;
+
+        function openColumnModal(tableId) {
+            currentTableId = tableId;
+            const modal = document.getElementById('columnModal');
+            const columnList = document.getElementById('columnList');
+
+            const table = document.getElementById(tableId);
+            const headers = table.querySelectorAll('thead th');
+
+            columnList.innerHTML = '';
+            headers.forEach((header, index) => {
+                const colName = header.getAttribute('data-col-name');
+                const isHidden = hiddenColumns[tableId] && hiddenColumns[tableId].includes(index);
+
+                const item = document.createElement('div');
+                item.className = 'column-item' + (isHidden ? ' hidden' : '');
+                item.textContent = (isHidden ? '☐ ' : '☑ ') + colName;
+                item.onclick = () => toggleColumn(tableId, index);
+                columnList.appendChild(item);
+            });
+
+            modal.style.display = 'block';
+        }
+
+        function closeColumnModal() {
+            document.getElementById('columnModal').style.display = 'none';
+        }
+
+        function toggleColumn(tableId, colIndex) {
+            const isHidden = hiddenColumns[tableId] && hiddenColumns[tableId].includes(colIndex);
+            if (isHidden) {
+                showColumn(tableId, colIndex);
+            } else {
+                hideColumn(tableId, colIndex);
+            }
+            openColumnModal(tableId); // Refresh the modal
+        }
+
+        // Close modal when clicking outside
+        window.onclick = function(event) {
+            const modal = document.getElementById('columnModal');
+            if (event.target == modal) {
+                closeColumnModal();
+            }
+        }
+
+        // Table filtering
+        function filterTable(tableId, inputId, columnIndex) {
+            const input = document.getElementById(inputId);
+            const filter = input.value.toUpperCase();
+            const table = document.getElementById(tableId);
+            const tr = table.getElementsByTagName("tr");
+
+            for (let i = 1; i < tr.length; i++) {
+                const td = tr[i].getElementsByTagName("td")[columnIndex];
+                if (td) {
+                    const txtValue = td.textContent || td.innerText;
+                    if (txtValue.toUpperCase().indexOf(filter) > -1) {
+                        tr[i].style.display = "";
+                    } else {
+                        tr[i].style.display = "none";
+                    }
+                }
+            }
+        }
+
+        // Table sorting
+        function sortTable(tableId, columnIndex, headerElement) {
+            const table = document.getElementById(tableId);
+            const tbody = table.getElementsByTagName('tbody')[0];
+            const rows = Array.from(tbody.getElementsByTagName('tr'));
+
+            // If headerElement is provided, use it; otherwise fall back to finding by index
+            const header = headerElement || table.getElementsByTagName('thead')[0].getElementsByTagName('th')[columnIndex];
+
+            const currentSort = header.classList.contains('sort-asc') ? 'asc' :
+                              header.classList.contains('sort-desc') ? 'desc' : 'none';
+
+            // Remove all sort classes from headers
+            const headers = table.getElementsByTagName('thead')[0].getElementsByTagName('th');
+            for (let h of headers) {
+                h.classList.remove('sort-asc', 'sort-desc');
+            }
+
+            const sortOrder = currentSort === 'none' || currentSort === 'desc' ? 'asc' : 'desc';
+            header.classList.add(sortOrder === 'asc' ? 'sort-asc' : 'sort-desc');
+
+            rows.sort((a, b) => {
+                const aCell = a.getElementsByTagName('td')[columnIndex];
+                const bCell = b.getElementsByTagName('td')[columnIndex];
+
+                // Check if cells have data-sort-value attribute (used for imbalance column)
+                let aValue = aCell.getAttribute('data-sort-value') || aCell.textContent.trim().replace(/,/g, '');
+                let bValue = bCell.getAttribute('data-sort-value') || bCell.textContent.trim().replace(/,/g, '');
+
+                // Try to parse as numbers
+                const aNum = parseFloat(aValue);
+                const bNum = parseFloat(bValue);
+
+                if (!isNaN(aNum) && !isNaN(bNum)) {
+                    return sortOrder === 'asc' ? aNum - bNum : bNum - aNum;
+                }
+
+                // String comparison
+                return sortOrder === 'asc' ?
+                    aValue.localeCompare(bValue) :
+                    bValue.localeCompare(aValue);
+            });
+
+            rows.forEach(row => tbody.appendChild(row));
+        }
+
+        // Add filter event listeners
+        document.addEventListener('DOMContentLoaded', function() {
+            const inputs = document.querySelectorAll('.filter-input');
+            inputs.forEach(input => {
+                const tableId = input.id.replace('-filter', '-table');
+                if (tableId === 'dbFilter-table') {
+                    input.addEventListener('keyup', () => filterTable('databases-table', 'dbFilter', 0));
+                } else {
+                    input.addEventListener('keyup', () => filterTable(tableId, input.id, 0));
+                }
+            });
+        });
+    </script>
+</body>
+</html>

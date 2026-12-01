@@ -3,6 +3,7 @@ package com.mongodb.getmongodata;
 import java.io.File;
 
 import org.apache.commons.cli.CommandLine;
+import com.mongodb.wellnesschecker.MwcMultiSectionParser;
 import org.apache.commons.cli.CommandLineParser;
 import org.apache.commons.cli.GnuParser;
 import org.apache.commons.cli.HelpFormatter;
@@ -30,6 +31,8 @@ public class GetMongoDataParserApp {
                 .isRequired(false).create("x"));
         options.addOption(OptionBuilder.withArgName("skip writing sample documents").withLongOpt("nosample")
                 .isRequired(false).create("n"));
+        options.addOption(OptionBuilder.withArgName("generate shard stats report").withLongOpt("shardStats")
+                .isRequired(false).create("s"));
 
         CommandLineParser parser = new GnuParser();
         CommandLine line = null;
@@ -96,7 +99,13 @@ public class GetMongoDataParserApp {
         String prefix = line.getOptionValue("p");
         String[] filters = line.getOptionValues("x");
         boolean skipSamples = line.hasOption("n");
-        if (fileNames.length > 0 && fileNames[0].endsWith(".json")) {
+        boolean shardStats = line.hasOption("s");
+        if (MwcMultiSectionParser.isMultiSectionFormat(files[0])) {
+            MwcMultiSectionParser parser = new MwcMultiSectionParser();
+            for (File f : files) {
+                parser.parse(f);
+            }
+        } else if (fileNames.length > 0 && fileNames[0].endsWith(".json")) {
         	// Detect JSON format by checking first few lines
         	String jsonFormat = detectJsonFormat(files[0]);
 
@@ -109,7 +118,7 @@ public class GetMongoDataParserApp {
         	}
 
         } else {
-        	GetMongoDataParser parser = new GetMongoDataParser(files, output, connectionUri, filters, skipSamples, prefix);
+        	GetMongoDataParser parser = new GetMongoDataParser(files, output, connectionUri, filters, skipSamples, prefix, shardStats);
             parser.parse();
         }
         

@@ -1,7 +1,13 @@
 package com.mongodb.getmongodata;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 public class Database {
 	
@@ -111,6 +117,65 @@ public class Database {
 
     public void setReplicaSet(String replicaSet) {
         this.replicaSet = replicaSet;
+    }
+
+    /**
+     * Get all unique shard names from collections in this database,
+     * sorted in natural numeric order (e.g., shard0, shard1, shard2, shard10)
+     */
+    public List<String> getSortedShardNames() {
+        Set<String> shardNamesSet = new TreeSet<>(new Comparator<String>() {
+            @Override
+            public int compare(String s1, String s2) {
+                // Extract numeric suffix for proper numeric sorting
+                return compareNatural(s1, s2);
+            }
+
+            private int compareNatural(String s1, String s2) {
+                // Split into prefix and numeric parts
+                String prefix1 = s1.replaceAll("\\d+$", "");
+                String prefix2 = s2.replaceAll("\\d+$", "");
+
+                // Compare prefixes first
+                int prefixCompare = prefix1.compareTo(prefix2);
+                if (prefixCompare != 0) {
+                    return prefixCompare;
+                }
+
+                // Extract and compare numeric parts
+                String num1Str = s1.substring(prefix1.length());
+                String num2Str = s2.substring(prefix2.length());
+
+                if (num1Str.isEmpty() && num2Str.isEmpty()) {
+                    return 0;
+                }
+                if (num1Str.isEmpty()) {
+                    return -1;
+                }
+                if (num2Str.isEmpty()) {
+                    return 1;
+                }
+
+                try {
+                    int num1 = Integer.parseInt(num1Str);
+                    int num2 = Integer.parseInt(num2Str);
+                    return Integer.compare(num1, num2);
+                } catch (NumberFormatException e) {
+                    // Fallback to string comparison
+                    return s1.compareTo(s2);
+                }
+            }
+        });
+
+        // Collect shard names from all collections
+        for (Collection coll : collections.values()) {
+            CollectionStats collStats = coll.getCollectionStats();
+            if (collStats != null && collStats.getShards() != null) {
+                shardNamesSet.addAll(collStats.getShards().keySet());
+            }
+        }
+
+        return new ArrayList<>(shardNamesSet);
     }
 
 }

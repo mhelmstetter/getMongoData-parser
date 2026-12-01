@@ -2,8 +2,10 @@ package com.mongodb.getmongodata;
 
 import java.io.BufferedWriter;
 import java.io.File;
-import java.io.FileWriter;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -35,7 +37,9 @@ public class HtmlPrinter {
 
             //FileUtils.forceMkdir(xmlFile.getParentFile());
             System.out.println("Writing to " + outputFile.getPath());
-            BufferedWriter out = new BufferedWriter(new FileWriter(outputFile));
+            BufferedWriter out = new BufferedWriter(
+                new OutputStreamWriter(new FileOutputStream(outputFile), StandardCharsets.UTF_8)
+            );
             out.write(result);
             out.close();
         } catch (Exception e) {

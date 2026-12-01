@@ -24,11 +24,12 @@ public class Index {
     public String name;
     public Map<String, Object> key;
     public String longName;
-    
+
     public Double size;
     public Long accessOps = 0L;
     public Long expireAfterSeconds;
     private boolean redundant;
+    private String duplicatedBy;  // The index that makes this one redundant
     private boolean hidden;
     private boolean shardKey;
     
@@ -137,7 +138,15 @@ public class Index {
 	public void setShardKey(boolean shardKey) {
 		this.shardKey = shardKey;
 	}
-    
+
+	public String getDuplicatedBy() {
+		return duplicatedBy;
+	}
+
+	public void setDuplicatedBy(String duplicatedBy) {
+		this.duplicatedBy = duplicatedBy;
+	}
+
 
 
 }
